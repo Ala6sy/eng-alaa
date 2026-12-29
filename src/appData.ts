@@ -1333,9 +1333,9 @@ const DEFAULT_DATA: AppData = {
   nameShimmerDirection: 'rtl',
   nameShimmerWidth: 0.08,
   bio: ml(
-    'مهندس زراعي سوري، متخصص في البيوتكنولوجي، ومصمم مجالات متعددة، ومطور برمجيات. أجمع بين العلوم وهندسة التصميم والذكاء الأكواد لتطوير حلول ابتكارية.',
-    'Syrian agricultural engineer specializing in biotechnology, multi-disciplinary designer, and software developer. I combine scientific precision, design engineering, and code intelligence to build leading innovative solutions.',
-    'Syrischer Agraringenieur mit Spezialisierung auf Biotechnologie, multidisziplinärer Designer und Softwareentwickler. Ich verbinde wissenschaftliche Präzision, Design-Engineering und Code-Intelligenz für innovative Lösungen.',
+    'أنا علاء أحمد المصري، مهندس زراعي ومصمّم ومطوّر برمجيات في الإمارات. أطوّر مواقع وتطبيقات وأكشاكاً تفاعلية، وأصمّم نماذج ثلاثية الأبعاد وملفات للطباعة والتصنيع باستخدام CNC، وأرشد الطلاب في مشاريعهم الهندسية والبرمجية.',
+    'I am Alaa Ahmad Almasri, an agricultural engineer, designer and software developer in the UAE. I build websites, apps and interactive kiosks, create 3D models and CNC production files, and mentor students on engineering and software projects.',
+    'Ich bin Alaa Ahmad Almasri, Agraringenieur, Designer und Softwareentwickler in den VAE. Ich entwickle Websites, Apps und interaktive Terminals, erstelle 3D-Modelle und CNC-Fertigungsdateien und betreue Studierende bei Abschlussprojekten.',
   ),
   skills: [
     { id: 'ps',   name: 'Photoshop',      percent: 95, icon: 'fa-images',            size: 26 },
@@ -2628,10 +2628,49 @@ export function contentPatchFromJson(raw: unknown): Partial<AppData> | null {
   if (j.agriArticles) patch.agriArticles = normArticles(j.agriArticles);
   if (j.gfxCategories) patch.gfxCategories = normGfxCategoriesFromJson(j.gfxCategories);
 
+  if (Array.isArray(j.webProjects) && j.webProjects.length > 0) {
+    patch.webProjects = arr(j.webProjects, []).map((p: unknown) => {
+      const o = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>;
+      return {
+        id: (o.id as string) || uid(),
+        title: normML(o.title),
+        desc: normML(o.desc),
+        mainImg: (o.mainImg as string) || '',
+        images: arr<string>(o.images, []),
+        videoUrl: (o.videoUrl as string) || '',
+        liveUrl: (o.liveUrl as string) || '',
+        githubUrl: (o.githubUrl as string) || '',
+        githubVisible: o.githubVisible !== false,
+        tags: arr<string>(o.tags, []),
+        thumbSize: typeof o.thumbSize === 'number' ? o.thumbSize : 220,
+        googlePlayUrl: (o.googlePlayUrl as string) || '',
+        appleStoreUrl: (o.appleStoreUrl as string) || '',
+        googlePlayVisible: o.googlePlayVisible !== false,
+        appleStoreVisible: o.appleStoreVisible !== false,
+        textColor: (o.textColor as string) || '',
+        imgBgColor: (o.imgBgColor as string) || '',
+      } as WebProject;
+    });
+  }
+  if (Array.isArray(j.softwareSnippets) && j.softwareSnippets.length > 0) {
+    patch.softwareSnippets = arr(j.softwareSnippets, []).map((p: unknown) => {
+      const o = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>;
+      return {
+        id: (o.id as string) || undefined,
+        title: normML(o.title),
+        desc: normML(o.desc),
+        codeHtml: (o.codeHtml as string) || '',
+        codeCss: (o.codeCss as string) || '',
+        codeJs: (o.codeJs as string) || '',
+        category: (o.category as string) || '',
+      } as SoftwareSnippet;
+    });
+  }
+
   return Object.keys(patch).length ? patch : null;
 }
 
-/** دمج محتوى data.json فوق البيانات الحالية (المكتبة والمقالات والتصاميم فقط) */
+/** دمج محتوى data.json فوق البيانات الحالية (مكتبة / مقالات / تصاميم / برمجة) */
 export function mergeSiteContent(base: AppData, patch: Partial<AppData>): AppData {
   return {
     ...base,
@@ -2641,7 +2680,24 @@ export function mergeSiteContent(base: AppData, patch: Partial<AppData>): AppDat
     ...(patch.articleCategories !== undefined && { articleCategories: patch.articleCategories }),
     ...(patch.agriArticles !== undefined && { agriArticles: patch.agriArticles }),
     ...(patch.gfxCategories !== undefined && { gfxCategories: patch.gfxCategories }),
+    ...(patch.webProjects !== undefined && patch.webProjects.length > 0 && { webProjects: patch.webProjects }),
+    ...(patch.softwareSnippets !== undefined && patch.softwareSnippets.length > 0 && {
+      softwareSnippets: patch.softwareSnippets,
+    }),
   };
+}
+
+/** إن كانت جداول البرمجة فارغة في MySQL نُكمّلها من data.json حتى لا تختفي المشاريع */
+export function fillEmptyProgrammingFromPatch(base: AppData, patch: Partial<AppData> | null): AppData {
+  if (!patch) return base;
+  const next = { ...base };
+  if ((!next.webProjects || next.webProjects.length === 0) && patch.webProjects?.length) {
+    next.webProjects = patch.webProjects;
+  }
+  if ((!next.softwareSnippets || next.softwareSnippets.length === 0) && patch.softwareSnippets?.length) {
+    next.softwareSnippets = patch.softwareSnippets;
+  }
+  return next;
 }
 
 const SITE_CONTENT_JSON_URL = './data.json';

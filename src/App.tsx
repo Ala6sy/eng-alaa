@@ -21,6 +21,7 @@ import {
   pickML,
   loadAppData,
   loadAppDataFromDb,
+  fillEmptyProgrammingFromPatch,
   fetchCvExportFromDb,
   mergeCvLayoutFromLocal,
   loadSiteContentFromJson,
@@ -134,6 +135,12 @@ import {
   requestVisitorLocation,
   saveVisitorGpsDecision,
 } from './visitorLocation';
+import {
+  applySiteSeo,
+  homeWhatsAppUrl,
+  socialLinkLabel,
+  sortWebProjectsForDisplay,
+} from './siteSeo';
 
 /* ── helpers ─────────────────────────────────────────── */
 declare global {
@@ -623,12 +630,12 @@ export default function App() {
       const dbData = await loadAppDataFromDb();
       const dbLoaded = !!dbData;
       if (dbData) merged = { ...merged, ...dbData };
-      /* عند نجاح MySQL لا نطلب data.json — يمنع 404 في الكونسول */
-      if (!dbLoaded) {
-        const jsonPatch = await loadSiteContentFromJson();
-        if (jsonPatch) {
-          merged = mergeSiteContent(merged, jsonPatch);
-        }
+      const jsonPatch = await loadSiteContentFromJson();
+      if (jsonPatch) {
+        /* بدون MySQL: دمج محتوى data.json كاملاً */
+        if (!dbLoaded) merged = mergeSiteContent(merged, jsonPatch);
+        /* مع MySQL: إن فُرّغت جداول البرمجة بالخطأ نُرجع المشاريع من data.json */
+        merged = fillEmptyProgrammingFromPatch(merged, jsonPatch);
       }
       merged = { ...merged, skills: normalizeSkillIconList(merged.skills || []) };
       setData(applyDefaultCatalog(merged));
@@ -772,6 +779,37 @@ export default function App() {
     setLang(l);
     setLangOpen(false);
   }, []);
+
+  useEffect(() => {
+    if (portal === 'admin') return;
+    const webTitle = webProjectPage ? pickML(webProjectPage.title, lang as LangKey) : undefined;
+    const gfxTitle = gfxProjectPage ? pickML(gfxProjectPage.title, lang as LangKey) : undefined;
+    const artTitle = articlePage ? pickML(articlePage.title, lang as LangKey) : undefined;
+    applySiteSeo({
+      portal,
+      lang,
+      nav: {
+        portal,
+        agriTabKey: agriTabIndexToKey(agriTab, data.aiDiagnosticsEnabled !== false),
+        articleId: articlePage?.id ?? null,
+        gfxProjectId: gfxProjectPage?.id ?? null,
+        webProjectId: webProjectPage?.id ?? null,
+        softSubTab,
+      },
+      webProjectTitle: webTitle,
+      gfxProjectTitle: gfxTitle,
+      articleTitle: artTitle,
+    });
+  }, [
+    portal,
+    lang,
+    agriTab,
+    softSubTab,
+    data.aiDiagnosticsEnabled,
+    webProjectPage,
+    gfxProjectPage,
+    articlePage,
+  ]);
 
   useLayoutEffect(() => {
     if (!langOpen) return;
@@ -1467,7 +1505,8 @@ ${css}
         minHeight: "100vh",
         width: "100%",
         maxWidth: "100vw",
-        overflowX: "hidden",
+        // clip يمنع التمدد الأفقي دون إنشاء حاوية تمرير تُعطّل position:sticky
+        overflowX: "clip",
         background: "transparent",
         position: "relative",
         ...accentVars,
@@ -1551,19 +1590,21 @@ ${css}
       {/* ── Hero ───────────────────────────────────── */}
       {portal === "home" && (
         <>
-        <main className="hero fade-up">
+        <main className={`hero fade-up${data.agriWalkthrough?.enabled !== false ? ' hero--tour' : ''}`}>
           {/* Tagline above name */}
-          <div className="hero-eyebrow">
-            <span className="hero-eyebrow-line" />
-            <span className="hero-eyebrow-text">
-              {lang === "ar"
-                ? "مُهندس · مُصمّم · مُطوّر"
-                : lang === "de"
-                  ? "Ingenieur · Designer · Entwickler"
-                  : "Engineer · Designer · Developer"}
-            </span>
-            <span className="hero-eyebrow-line" />
-          </div>
+          {data.agriWalkthrough?.enabled === false && (
+            <div className="hero-eyebrow">
+              <span className="hero-eyebrow-line" />
+              <span className="hero-eyebrow-text">
+                {lang === "ar"
+                  ? "مُهندس · مُصمّم · مُطوّر"
+                  : lang === "de"
+                    ? "Ingenieur · Designer · Entwickler"
+                    : "Engineer · Designer · Developer"}
+              </span>
+              <span className="hero-eyebrow-line" />
+            </div>
+          )}
 
           {/* Main name */}
           <HeroNameDisplay
@@ -1580,12 +1621,18 @@ ${css}
             shimmerWidth={data.nameShimmerWidth}
           />
 
+          <p className="hero-name-plain" lang={lang}>
+            {lang === 'ar' ? 'علاء أحمد المصري' : 'Alaa Ahmad Almasri'}
+          </p>
+
           {/* Animated underline */}
-          <div className="hero-divider">
-            <span className="hero-divider-dot" />
-            <span className="hero-divider-bar" />
-            <span className="hero-divider-dot" />
-          </div>
+          {data.agriWalkthrough?.enabled === false && (
+            <div className="hero-divider">
+              <span className="hero-divider-dot" />
+              <span className="hero-divider-bar" />
+              <span className="hero-divider-dot" />
+            </div>
+          )}
 
           {/* جوال الجولة يحل مكان النص التعريفي عند تفعيله */}
           {data.agriWalkthrough?.enabled !== false ? (
@@ -1593,6 +1640,22 @@ ${css}
           ) : (
             <p className="hero-bio">{displayML(data.bio, cvLang)}</p>
           )}
+
+          <div className="hero-cta-row">
+            <a
+              className="hero-cta hero-cta--primary"
+              href={homeWhatsAppUrl(lang)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <i className="fa-brands fa-whatsapp" aria-hidden="true" />
+              {t.homeDiscussProject}
+            </a>
+            <a className="hero-cta hero-cta--secondary" href="/student-projects.html">
+              <i className="fa-solid fa-graduation-cap" aria-hidden="true" />
+              {t.homeStudentProjects}
+            </a>
+          </div>
 
           {/* Social links — dynamic from siteSettings, fallback to hardcoded */}
           <div className="social-row">
@@ -1605,8 +1668,17 @@ ${css}
                   { id: '4', icon: 'fa-brands fa-behance', url: 'https://www.behance.net/ala999777' },
                 ]
             ).map((l) => (
-              <a key={l.id} href={l.url} target="_blank" rel="noreferrer" className="social-btn">
-                <i className={l.icon} />
+              <a
+                key={l.id}
+                href={l.url}
+                target="_blank"
+                rel="noreferrer"
+                className="social-btn"
+                aria-label={socialLinkLabel(l.icon, l.url, lang)}
+                title={socialLinkLabel(l.icon, l.url, lang)}
+              >
+                <i className={l.icon} aria-hidden="true" />
+                <span className="sr-only">{socialLinkLabel(l.icon, l.url, lang)}</span>
               </a>
             ))}
           </div>
@@ -2986,7 +3058,7 @@ ${css}
                   const wg = { ...DEFAULT_WEB_GRID, ...(data.webGridSettings || {}) };
                   return (
                     <div className="web-proj-grid" style={webGridStyleResponsive(wg, isMobileView)}>
-                      {data.webProjects.map(proj => {
+                      {sortWebProjectsForDisplay(data.webProjects).map(proj => {
                         const tc = proj.textColor || '';
                         return (
                           <div
@@ -3029,8 +3101,7 @@ ${css}
                                     <i className="fa-solid fa-globe" style={{ marginInlineEnd: 4 }} />{lang === 'ar' ? 'زيارة' : 'Visit'}
                                   </a>
                                 )}
-                                {proj.googlePlayVisible !== false && (
-                                  isUsableProjectLink(proj.googlePlayUrl || '') ? (
+                                {proj.googlePlayVisible !== false && isUsableProjectLink(proj.googlePlayUrl || '') && (
                                     <a
                                       href={normalizeExternalUrl(proj.googlePlayUrl!)}
                                       target="_blank"
@@ -3040,18 +3111,8 @@ ${css}
                                     >
                                       <i className="fa-brands fa-google-play" style={{ marginInlineEnd: 4 }} />Google Play
                                     </a>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={e => { e.stopPropagation(); setWebProjSoonOpen(true); }}
-                                      style={{ fontSize: 10, background: '#01875f', color: '#fff', borderRadius: 20, padding: '3px 10px', fontWeight: 700, border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}
-                                    >
-                                      <i className="fa-brands fa-google-play" style={{ marginInlineEnd: 4 }} />Google Play
-                                    </button>
-                                  )
                                 )}
-                                {proj.appleStoreVisible !== false && (
-                                  isUsableProjectLink(proj.appleStoreUrl || '') ? (
+                                {proj.appleStoreVisible !== false && isUsableProjectLink(proj.appleStoreUrl || '') && (
                                     <a
                                       href={normalizeExternalUrl(proj.appleStoreUrl!)}
                                       target="_blank"
@@ -3061,15 +3122,6 @@ ${css}
                                     >
                                       <i className="fa-brands fa-apple" style={{ marginInlineEnd: 4 }} />App Store
                                     </a>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={e => { e.stopPropagation(); setWebProjSoonOpen(true); }}
-                                      style={{ fontSize: 10, background: '#555', color: '#fff', borderRadius: 20, padding: '3px 10px', fontWeight: 700, border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}
-                                    >
-                                      <i className="fa-brands fa-apple" style={{ marginInlineEnd: 4 }} />App Store
-                                    </button>
-                                  )
                                 )}
                               </div>
                             </div>
@@ -3258,31 +3310,17 @@ ${css}
                 <i className="fa-solid fa-arrow-up-right-from-square" /> {t.visitWebsite}
               </a>
             )}
-            {webProjectPage.googlePlayVisible !== false && (
-              isUsableProjectLink(webProjectPage.googlePlayUrl || '') ? (
+            {webProjectPage.googlePlayVisible !== false && isUsableProjectLink(webProjectPage.googlePlayUrl || '') && (
                 <a href={normalizeExternalUrl(webProjectPage.googlePlayUrl!)} target="_blank" rel="noopener noreferrer"
                   className="web-proj-action-btn web-proj-action-btn--play">
                   <i className="fa-brands fa-google-play" /> Google Play
                 </a>
-              ) : (
-                <button type="button" onClick={() => setWebProjSoonOpen(true)}
-                  className="web-proj-action-btn web-proj-action-btn--play">
-                  <i className="fa-brands fa-google-play" /> Google Play
-                </button>
-              )
             )}
-            {webProjectPage.appleStoreVisible !== false && (
-              isUsableProjectLink(webProjectPage.appleStoreUrl || '') ? (
+            {webProjectPage.appleStoreVisible !== false && isUsableProjectLink(webProjectPage.appleStoreUrl || '') && (
                 <a href={normalizeExternalUrl(webProjectPage.appleStoreUrl!)} target="_blank" rel="noopener noreferrer"
                   className="web-proj-action-btn web-proj-action-btn--apple">
                   <i className="fa-brands fa-apple" /> App Store
                 </a>
-              ) : (
-                <button type="button" onClick={() => setWebProjSoonOpen(true)}
-                  className="web-proj-action-btn web-proj-action-btn--apple">
-                  <i className="fa-brands fa-apple" /> App Store
-                </button>
-              )
             )}
           </div>
           {webProjectPage.githubUrl && webProjectPage.githubVisible !== false && (

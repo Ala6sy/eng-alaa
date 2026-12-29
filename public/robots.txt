@@ -1,4 +1,25 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /content-manager.html
+Disallow: /api/
+
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /content-manager.html
+Disallow: /api/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+Disallow: /content-manager.html
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /content-manager.html
+Disallow: /api/
 
 Sitemap: https://eng-alaa.com/alaa-sitemap.xml
